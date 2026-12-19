@@ -5,12 +5,17 @@ build-backend = "hatchling.build"
 [project]
 name = "video-script-fidelity-mcp"
 dynamic = ["version"]
-description = "Deterministic script fidelity checks and batch gates over MCP stdio"
+description = "Deterministic script fidelity checks and batch gates over MCP stdio or Streamable HTTP"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["mcp>=1.2.0,<2"]
+
+[project.urls]
+Homepage = "https://github.com/aixy7521-cell/video-script-fidelity-mcp"
+Repository = "https://github.com/aixy7521-cell/video-script-fidelity-mcp"
+Issues = "https://github.com/aixy7521-cell/video-script-fidelity-mcp/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "build>=1"]

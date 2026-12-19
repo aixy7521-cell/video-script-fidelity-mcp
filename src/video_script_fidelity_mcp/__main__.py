@@ -1,8 +1,6 @@
-from .server import mcp
+from .server import main
 
-
-def main() -> None:
-    mcp.run(transport="stdio")
+__all__ = ["main"]
 
 
 if __name__ == "__main__":

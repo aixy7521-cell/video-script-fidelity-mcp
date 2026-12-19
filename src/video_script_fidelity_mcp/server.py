@@ -56,3 +56,120 @@ def fidelity_rules() -> str:
 @mcp.resource("spec://batch_gate_policy", mime_type="text/markdown")
 def batch_gate_policy() -> str:
     return read_spec("batch_gate_policy")
+
+
+STREAMABLE_HTTP_PATH = "/mcp"
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def supports_streamable_http(server: FastMCP = mcp) -> bool:
+    """Return True when the installed MCP 1.x SDK can serve Streamable HTTP."""
+    return hasattr(server, "run_streamable_http_async") and hasattr(
+        server.settings, "stateless_http"
+    )
+
+
+def configure_streamable_http(
+    host: str,
+    port: int,
+    *,
+    stateless: bool = True,
+    server: FastMCP = mcp,
+) -> FastMCP:
+    """Apply bind address and stateless mode to a FastMCP instance.
+
+    The SDK reads ``settings.host``, ``settings.port`` and
+    ``settings.stateless_http`` when the HTTP app starts, so the default
+    module-level ``mcp`` object can be reconfigured before running.
+    """
+    if not supports_streamable_http(server):
+        raise RuntimeError(
+            "streamable-http requires an MCP Python SDK 1.x release with "
+            "Streamable HTTP support (mcp>=1.8,<2). Upgrade with: "
+            "pip install -U 'mcp>=1.8,<2'"
+        )
+    server.settings.host = host
+    server.settings.port = port
+    server.settings.stateless_http = stateless
+    security = getattr(server.settings, "transport_security", None)
+    if (
+        host not in _LOOPBACK_HOSTS
+        and security is not None
+        and getattr(security, "enable_dns_rebinding_protection", False)
+    ):
+        # Binding a public interface (for example 0.0.0.0 in a container)
+        # means clients send the public Host header, which the SDK's
+        # localhost-only allow list would reject with HTTP 421.
+        security.enable_dns_rebinding_protection = False
+    return server
+
+
+def run_streamable_http(
+    host: str,
+    port: int,
+    *,
+    stateless: bool = True,
+    server: FastMCP = mcp,
+) -> None:
+    """Serve ``server`` over Streamable HTTP at ``http://host:port/mcp``."""
+    configure_streamable_http(host, port, stateless=stateless, server=server)
+    import uvicorn
+
+    # Same app and settings the SDK uses in run(transport="streamable-http"),
+    # plus GET / and GET /healthz so platform health checks get HTTP 200.
+    app = with_health_routes(server.streamable_http_app())
+    uvicorn.run(
+        app,
+        host=server.settings.host,
+        port=server.settings.port,
+        log_level=server.settings.log_level.lower(),
+    )
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Console entry point. Without arguments the stdio behaviour is unchanged."""
+    from .cli import resolve_options
+
+    options = resolve_options(argv)
+    if options.transport == "stdio":
+        mcp.run(transport="stdio")
+        return
+    try:
+        run_streamable_http(options.host, options.port, stateless=True)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from None
+
+
+HEALTH_PATHS = frozenset({"/", "/healthz"})
+
+
+def with_health_routes(app):
+    """Wrap the Streamable HTTP ASGI app with plain HTTP 200 health endpoints."""
+
+    async def wrapped(scope, receive, send):
+        if (
+            scope["type"] == "http"
+            and scope.get("path") in HEALTH_PATHS
+            and scope.get("method") in ("GET", "HEAD")
+        ):
+            body = b"ok"
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [
+                        (b"content-type", b"text/plain; charset=utf-8"),
+                        (b"content-length", str(len(body)).encode()),
+                    ],
+                }
+            )
+            await send(
+                {
+                    "type": "http.response.body",
+                    "body": b"" if scope["method"] == "HEAD" else body,
+                }
+            )
+            return
+        await app(scope, receive, send)
+
+    return wrapped

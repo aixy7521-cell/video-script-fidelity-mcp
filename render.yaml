@@ -1,0 +1,13 @@
+# Render Blueprint: deploys the Streamable HTTP server on the free web service plan.
+# No accounts, secrets or private settings are required.
+services:
+  - type: web
+    name: video-script-fidelity-mcp
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: MCP_HOST
+        value: 0.0.0.0

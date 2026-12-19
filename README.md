@@ -2,6 +2,11 @@
 
 用标准 MCP stdio 在本地检查中文拉片稿。工具接收文本和集号清单，返回确定性结果。无需模型服务，不读取视频，不写回草稿。适用于 Python 3.10 及以上版本，使用官方 MCP Python SDK 1.x 的 FastMCP。
 
+[![Install in Cursor](https://img.shields.io/badge/Cursor-Install_MCP-000000?logo=cursor)](cursor://anysphere.cursor-deeplink/mcp/install?name=video-script-fidelity-mcp&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2FpeHk3NTIxLWNlbGwvdmlkZW8tc2NyaXB0LWZpZGVsaXR5LW1jcC5naXQiLCJ2aWRlby1zY3JpcHQtZmlkZWxpdHktbWNwIl19)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP-0098FF?logo=visualstudiocode)](vscode:mcp/install?%7B%22name%22%3A%22video-script-fidelity-mcp%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22git%2Bhttps%3A%2F%2Fgithub.com%2Faixy7521-cell%2Fvideo-script-fidelity-mcp.git%22%2C%22video-script-fidelity-mcp%22%5D%7D)
+
+一键导入：[在 Cursor 中安装](cursor://anysphere.cursor-deeplink/mcp/install?name=video-script-fidelity-mcp&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2FpeHk3NTIxLWNlbGwvdmlkZW8tc2NyaXB0LWZpZGVsaXR5LW1jcC5naXQiLCJ2aWRlby1zY3JpcHQtZmlkZWxpdHktbWNwIl19) · [在 VS Code 中安装](vscode:mcp/install?%7B%22name%22%3A%22video-script-fidelity-mcp%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22git%2Bhttps%3A%2F%2Fgithub.com%2Faixy7521-cell%2Fvideo-script-fidelity-mcp.git%22%2C%22video-script-fidelity-mcp%22%5D%7D)。默认通过 stdio 在本地运行；也可改用远程 Streamable HTTP 模式，见[远程 Streamable HTTP 模式](#远程-streamable-http-模式)。
+
 ## 安装和启动
 
 无需先发 PyPI，可直接用 `uvx` 从本 GitHub 仓库一行启动，或在虚拟环境中用 `pip` 安装后启动：
@@ -18,6 +23,34 @@ video-script-fidelity-mcp
 也可克隆本仓库后在根目录执行 `python -m pip install .`，再运行 `video-script-fidelity-mcp` 或 `python -m video_script_fidelity_mcp`。启动后进程等待客户端通过标准输入发送协议消息，诊断日志输出到标准错误。
 
 ## 客户端配置
+
+### 一键导入
+
+- Cursor：[在 Cursor 中安装 video-script-fidelity-mcp](cursor://anysphere.cursor-deeplink/mcp/install?name=video-script-fidelity-mcp&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2FpeHk3NTIxLWNlbGwvdmlkZW8tc2NyaXB0LWZpZGVsaXR5LW1jcC5naXQiLCJ2aWRlby1zY3JpcHQtZmlkZWxpdHktbWNwIl19)。链接中的 `config` 是下列 JSON 的 Base64 编码：
+
+```json
+{"command":"uvx","args":["--from","git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git","video-script-fidelity-mcp"]}
+```
+
+- VS Code：[在 VS Code 中安装 video-script-fidelity-mcp](vscode:mcp/install?%7B%22name%22%3A%22video-script-fidelity-mcp%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22git%2Bhttps%3A%2F%2Fgithub.com%2Faixy7521-cell%2Fvideo-script-fidelity-mcp.git%22%2C%22video-script-fidelity-mcp%22%5D%7D)，或在命令面板运行 **MCP: Add Server**，选择 Command (stdio)，命令填 `uvx`，参数填 `--from git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git video-script-fidelity-mcp`。也可以在 `.vscode/mcp.json` 中写入：
+
+```json
+{
+  "servers": {
+    "video-script-fidelity-mcp": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git",
+        "video-script-fidelity-mcp"
+      ]
+    }
+  }
+}
+```
+
+两个一键导入链接都需要本机能从 PATH 找到 `uvx`。
 
 ### Cursor、Claude Desktop、Windsurf、Cline、Cherry Studio、Antigravity（反重力）、通用 stdio MCP 客户端
 
@@ -69,6 +102,93 @@ args = ["--from", "git+https://github.com/aixy7521-cell/video-script-fidelity-mc
 ```
 
 已安装时用 `command = "video-script-fidelity-mcp"` 和 `args = []`。
+
+## 远程 Streamable HTTP 模式
+
+除默认 stdio 外，服务可以用官方 MCP Python SDK 的 Streamable HTTP 传输对外提供，端点路径为 `/mcp`，以无状态模式（`stateless_http=True`）运行，适合公开托管。远程模式需要支持 Streamable HTTP 的 MCP SDK 1.x（`mcp>=1.8,<2`）；stdio 模式仍兼容 `mcp>=1.2`。
+
+### 命令行参数
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--transport {stdio,streamable-http}` | `stdio` | 不带参数启动时行为与之前完全相同 |
+| `--host` | `127.0.0.1` | 优先级：`--host` > `MCP_HOST` > `127.0.0.1` |
+| `--port` | `8000` | 优先级：`--port` > `MCP_PORT` > `PORT` > `8000`。Render 等平台注入的 `PORT` 会被自动使用 |
+
+### 本地启动
+
+```sh
+video-script-fidelity-mcp --transport streamable-http
+# 监听 http://127.0.0.1:8000/mcp
+
+video-script-fidelity-mcp --transport streamable-http --host 0.0.0.0 --port 9000
+```
+
+`GET /` 和 `GET /healthz` 返回 HTTP 200 `ok`，可供托管平台健康检查。
+
+### Docker 启动
+
+```sh
+docker build -t video-script-fidelity-mcp .
+docker run --rm -p 8000:8000 video-script-fidelity-mcp
+# 自定义端口：docker run --rm -e PORT=9000 -p 9000:9000 video-script-fidelity-mcp
+```
+
+镜像默认以 `streamable-http` 监听 `0.0.0.0:${PORT:-8000}`。
+
+### Render 部署
+
+仓库根目录的 `render.yaml` 是通用 Blueprint，使用 Docker runtime 和免费 web service 套餐，不含任何账号或密钥。在 Render 中选择从 Git 仓库创建 Blueprint 并指向本仓库即可；也可以手动新建 Web Service，选择 Docker 运行时，健康检查路径填 `/healthz`。部署完成后，远程端点为 `https://<your-host>/mcp`，其中 `<your-host>` 是平台分配给你的域名。
+
+### 客户端接入远程服务
+
+把 `<your-host>` 换成你自己部署后的域名。
+
+支持 Streamable HTTP 的客户端，例如 Cursor、VS Code：
+
+```json
+{
+  "mcpServers": {
+    "video-script-fidelity-mcp": {
+      "url": "https://<your-host>/mcp"
+    }
+  }
+}
+```
+
+VS Code 的 `.vscode/mcp.json` 使用 `"servers"` 作为顶层键，并写 `"type": "http"`：
+
+```json
+{
+  "servers": {
+    "video-script-fidelity-mcp": {
+      "type": "http",
+      "url": "https://<your-host>/mcp"
+    }
+  }
+}
+```
+
+Claude Code：
+
+```sh
+claude mcp add --transport http video-script-fidelity-mcp https://<your-host>/mcp
+```
+
+只支持 stdio 的客户端可以通过 `mcp-remote` 桥接：
+
+```json
+{
+  "mcpServers": {
+    "video-script-fidelity-mcp": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://<your-host>/mcp"]
+    }
+  }
+}
+```
+
+公开托管的远程服务没有内置鉴权，提交的文本会发送到该服务。只连接你信任的部署；处理未公开稿件时优先使用本地 stdio。
 
 ## 工具与资源
 
@@ -133,4 +253,4 @@ python -m build
 
 ## English summary
 
-A local Python MCP stdio server for Chinese video transcription review. Five tools expose the original rules, flag text issues, remove production annotations from a copy, compare dialogue lines and gate episode batches. Two Markdown resources ship with the package. Human review of the source footage remains essential. MIT licensed.
+A Python MCP server (stdio by default, optional Streamable HTTP) for Chinese video transcription review. Five tools expose the original rules, flag text issues, remove production annotations from a copy, compare dialogue lines and gate episode batches. Two Markdown resources ship with the package. Human review of the source footage remains essential. MIT licensed.
