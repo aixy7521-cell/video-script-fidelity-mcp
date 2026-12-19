@@ -145,8 +145,70 @@ def test_r4_inline():
     raw = "[来源：片段] 店员：好， [00:12] 好。（注：已核）"
     cleaned = strip_engineering_artifacts(raw)
     assert cleaned["cleaned_text"] == "店员：好， 好。"
-    assert cleaned["dialogue_line_diff"] == 0
+    assert cleaned["dialogue_line_diff"] == 1
+    assert cleaned["requires_manual_review"]
+    assert compute_dialogue_line_diff(raw, cleaned["cleaned_text"])["diff"] == 0
     assert compute_dialogue_line_diff(raw, "")["diff"] == 1
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("店员：现在是（01:05）", "店员：现在是"),
+        ("店员：[00:12]", "店员："),
+        ("[来源：片段] 店员:（注：已核）", "店员:"),
+        ("门外人（VO）：还开门吗？（注：已校对）", "门外人（VO）：还开门吗？"),
+    ],
+)
+def test_strip_counts_changed_dialogue_per_line(raw, expected):
+    result = strip_engineering_artifacts((raw + "\r\n") * 2)
+    assert result["cleaned_text"] == (expected + "\r\n") * 2
+    assert result["dialogue_line_diff"] == 2
+    assert result["requires_manual_review"] is True
+
+
+def test_strip_detects_entire_dialogue_loss(monkeypatch):
+    from video_script_fidelity_mcp import core_checks
+
+    monkeypatch.setattr(core_checks, "_clean_line", lambda line: ("", []))
+    result = strip_engineering_artifacts("店员：请进。")
+    assert result["cleaned_text"] == ""
+    assert result["dialogue_line_diff"] == 1
+    assert result["requires_manual_review"] is True
+
+
+@pytest.mark.parametrize(
+    "prefix, dialogue",
+    [
+        ("[00:12] ", "店员：请进。"),
+        ("[来源：片段] ", "店员：好"),
+        ("(01:05) ", "店员（OS）：我心想…"),
+        ("  （注：已核） [来源：片段][00:12] ", "店员：好  好"),
+    ],
+)
+def test_strip_prefix_only(prefix, dialogue):
+    result = strip_engineering_artifacts(prefix + dialogue)
+    assert result["cleaned_text"] == dialogue
+    assert result["dialogue_line_diff"] == 0
+    assert result["requires_manual_review"] is False
+
+
+@pytest.mark.parametrize(
+    "note", ["（校对完成）", "（已校对）", "(校对完毕)", "（已核）", "（待校对）"]
+)
+def test_proofreading_notes(note):
+    assert_rule(note, "§四")
+    assert strip_engineering_artifacts(note)["cleaned_text"] == ""
+    result = strip_engineering_artifacts("店员：好" + note)
+    assert result["cleaned_text"] == "店员：好"
+    assert result["dialogue_line_diff"] == 1
+    assert result["requires_manual_review"] is True
+
+
+def test_keep_parenthetical_dialogue_and_screen_text():
+    text = "店员：（停顿）（笑）（已核实情况）\n【字幕：（校对完成）】"
+    assert check_script_fidelity(text)["passed"]
+    assert strip_engineering_artifacts(text)["cleaned_text"] == text
 
 
 def test_examples():

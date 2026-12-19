@@ -81,8 +81,11 @@ args = ["video-script-fidelity-mcp"]
 
 1. 对[脏草稿](examples/dirty_draft.md)调用 check_script_fidelity，先查看违规行。
 2. 用 strip_engineering_artifacts 获取[纯净副本](examples/cleaned_draft.md)。只移除明确的来源等标签、时间戳、过程备注、独立分割线及报告标题。字卡中的时间原文保留。请对照 removed_items，尤其注意对白中引用的同形标记。
+
+   清洗返回的 `dialogue_line_diff` 采用更严格的**对白正文逐字对照**。只忽略行首尾空白和角色名前连续的工程标记。每行原对白与本行清洗结果直接比较，改动或整行删除各计 1 次。非零时 `requires_manual_review=true`，须人工复核。例如 `[00:12] 店员：请进。` 清除前缀后计 0，`店员：[00:12]` 清洗后只剩 `店员：`，计 1。示例稿中删除门外人台词末尾的 `（注：已校对）` 也计 1。
+
 3. 对最终稿调用 check_dialogue_line_diff。对白行指有非空角色名和台词的单行，如 `店员：请进。`、`店员（VO）：请进。` 或 `店员（OS）：请进。`，计数也兼容半角冒号。排除 △ 动作、【字幕】等字卡、常见场次标题和空行。
-4. 对照忽略明确的工程信息和行首尾空白，按完整行及出现次数匹配，不检查顺序。改写计作一删一增。diff 是删除或改写的原对白行数，net_diff 是后减前。仅新增时 passed 仍为真。清洗返回的 dialogue_line_diff 非零时 requires_manual_review 为真，须人工复核。
+4. 公开工具 check_dialogue_line_diff（Python 函数 `compute_dialogue_line_diff`）忽略明确的工程信息和行首尾空白，按完整行及出现次数匹配，不检查顺序。改写计作一删一增。diff 是删除或改写的原对白行数，net_diff 是后减前。仅新增时 passed 仍为真。
 
 ### 批次门禁
 

@@ -8,7 +8,8 @@ ARTIFACT = re.compile(
     r"|(?P<heading>^\s*#{1,6}\s*(?:核验|报告|校对|处理报告|检查报告|核对报告).*$)"
     r"|(?P<label>[\[【]\s*(?:(?:来源(?:文件名?)?|模型名?|批次号?|校对状态)\s*[:：=]"
     r"|batch[_-]?\d+)[^\]】\n]*[\]】])"
-    r"|(?P<note>[（(]\s*(?:注\s*[:：]|ASR\s*转写|已校对|校对说明[:：])[^()（）]*[）)])"
+    r"|(?P<note>[（(]\s*(?:(?:注\s*[:：]|ASR\s*转写|校对(?:说明|状态)\s*[:：])[^()（）]*"
+    r"|(?:已校对|校对完成|校对完毕|已核对?|待校对|未校对|校对中)\s*)[）)])"
     r"|(?P<timestamp>[\[(（]\d{1,2}:\d{2}(?::\d{2})?(?:[,.]\d+)?[\])）]"
     r"|(?<!\d)\d{2}:\d{2}:\d{2}[,.]\d{3}(?!\d))",
     re.I,
@@ -116,10 +117,14 @@ def check_script_fidelity(script_text: str) -> dict:
     )
 
 
+def _is_dialogue(line):
+    return bool(DIALOGUE.match(line) and not SCENE.match(line))
+
+
 def _dialogue(text):
     for raw in text.splitlines():
         line = _clean_line(raw)[0].strip()
-        if DIALOGUE.match(line) and not SCENE.match(line):
+        if _is_dialogue(line):
             yield line
 
 
@@ -151,19 +156,32 @@ def compute_dialogue_line_diff(before_text: str, after_text: str) -> dict:
     )
 
 
+def _without_prefix(body, matches):
+    """Skip only consecutive metadata before the first visible character."""
+    start = 0
+    for match in matches:
+        if body[start : match.start()].strip():
+            break
+        start = match.end()
+    return body[start:].strip()
+
+
 def strip_engineering_artifacts(script_text: str) -> dict:
-    """仅从内存副本剥离明确的工程信息，并核验对白。"""
+    """从内存副本剥离工程信息，逐行核验原对白，角色名之后的删改须人工复核。"""
     output, removed = [], []
+    diff = 0
     for number, raw in enumerate(script_text.splitlines(keepends=True), 1):
         body = raw.rstrip("\r\n")
         line, matches = _clean_line(body)
+        original = _without_prefix(body, matches)
+        if _is_dialogue(original) and original != line.strip():
+            diff += 1
         removed.extend(
             dict(line=number, kind=m.lastgroup, text=m.group()) for m in matches
         )
         if line or not matches:
             output.append(line + raw[len(body) :])
     cleaned = "".join(output)
-    diff = compute_dialogue_line_diff(script_text, cleaned)["diff"]
     return dict(
         cleaned_text=cleaned,
         removed_items=removed,
