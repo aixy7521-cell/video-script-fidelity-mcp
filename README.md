@@ -4,31 +4,35 @@
 
 ## 安装和启动
 
-发布到包索引后，可用 uvx 直接启动，或在虚拟环境中用 pip 安装后启动。
+无需先发 PyPI，可直接用 `uvx` 从本 GitHub 仓库一行启动，或在虚拟环境中用 `pip` 安装后启动：
 
 ```sh
-uvx video-script-fidelity-mcp
+uvx --from git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git video-script-fidelity-mcp
 ```
 
 ```sh
-python -m pip install video-script-fidelity-mcp
+python -m pip install git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git
 video-script-fidelity-mcp
 ```
 
-发布前，在仓库根目录执行 `python -m pip install .`，再使用已安装命令或 `python -m video_script_fidelity_mcp`。启动后进程等待客户端通过标准输入发送协议消息。诊断日志使用标准错误。
+也可克隆本仓库后在根目录执行 `python -m pip install .`，再运行 `video-script-fidelity-mcp` 或 `python -m video_script_fidelity_mcp`。启动后进程等待客户端通过标准输入发送协议消息，诊断日志输出到标准错误。
 
 ## 客户端配置
 
 ### Cursor、Claude Desktop、Windsurf、Cline、Cherry Studio、Antigravity（反重力）、通用 stdio MCP 客户端
 
-以下七类客户端共用这段 JSON。若已有 `mcpServers`，只合并其中的服务条目。确保客户端能从 PATH 找到命令。
+以下七类客户端共用这段 JSON。若已有 `mcpServers`，只合并其中的服务条目。确保客户端能从 PATH 找到 `uvx`。
 
 ```json
 {
   "mcpServers": {
     "video-script-fidelity-mcp": {
       "command": "uvx",
-      "args": ["video-script-fidelity-mcp"]
+      "args": [
+        "--from",
+        "git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git",
+        "video-script-fidelity-mcp"
+      ]
     }
   }
 }
@@ -49,7 +53,7 @@ video-script-fidelity-mcp
 ### Claude Code
 
 ```sh
-claude mcp add --transport stdio video-script-fidelity-mcp -- uvx video-script-fidelity-mcp
+claude mcp add --transport stdio video-script-fidelity-mcp -- uvx --from git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git video-script-fidelity-mcp
 ```
 
 已安装时可用 `claude mcp add --transport stdio video-script-fidelity-mcp -- video-script-fidelity-mcp`。参见 [Claude Code MCP 文档](https://code.claude.com/docs/en/mcp)。
@@ -61,7 +65,7 @@ claude mcp add --transport stdio video-script-fidelity-mcp -- uvx video-script-f
 ```toml
 [mcp_servers.video-script-fidelity-mcp]
 command = "uvx"
-args = ["video-script-fidelity-mcp"]
+args = ["--from", "git+https://github.com/aixy7521-cell/video-script-fidelity-mcp.git", "video-script-fidelity-mcp"]
 ```
 
 已安装时用 `command = "video-script-fidelity-mcp"` 和 `args = []`。
