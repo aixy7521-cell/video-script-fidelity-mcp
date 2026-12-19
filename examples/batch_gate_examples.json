@@ -1,0 +1,121 @@
+[
+  {
+    "input": {
+      "episodes": [
+        {
+          "episode": 1,
+          "file_ep": 1
+        },
+        {
+          "episode": 2,
+          "file_ep": 2
+        },
+        {
+          "episode": 3,
+          "file_ep": 3
+        },
+        {
+          "episode": 4,
+          "file_ep": 4
+        },
+        {
+          "episode": 5,
+          "file_ep": 5
+        }
+      ]
+    },
+    "output": {
+      "status": "PASS"
+    }
+  },
+  {
+    "input": {
+      "episodes": [
+        {
+          "episode": 1,
+          "file_ep": 1
+        },
+        {
+          "episode": 2,
+          "file_ep": 2
+        },
+        {
+          "episode": 3,
+          "file_ep": 3
+        },
+        {
+          "episode": 4,
+          "file_ep": 4
+        },
+        {
+          "episode": 5,
+          "file_ep": 5
+        },
+        {
+          "episode": 6,
+          "file_ep": 6
+        }
+      ]
+    },
+    "output": {
+      "status": "STOP_BATCH_LIMIT_EXCEEDED",
+      "message": "请拆分批次后重新提交。"
+    }
+  },
+  {
+    "input": {
+      "episodes": [
+        {
+          "episode": 2,
+          "file_ep": 2,
+          "subtitle_ep": 3,
+          "file": "ep02.mp4"
+        }
+      ]
+    },
+    "output": {
+      "status": "STOP_FOR_APPROVAL",
+      "conflicts": [
+        {
+          "index": 1,
+          "file": "ep02.mp4",
+          "file_ep": 2,
+          "subtitle_ep": 3,
+          "continuity_break": false
+        }
+      ],
+      "message": "暂停并等待人工确认后再决定继续、重跑或跳过。"
+    }
+  },
+  {
+    "input": {
+      "episodes": [
+        {
+          "episode": 1,
+          "file_ep": 1
+        },
+        {
+          "episode": 3,
+          "file_ep": 3
+        },
+        {
+          "episode": 4,
+          "file_ep": 4
+        }
+      ],
+      "expected_episodes": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    "output": {
+      "status": "PASS_WITH_MISSING_BLANKS",
+      "missing_episodes": [
+        2
+      ],
+      "message": "缺集须留空并在外置清单中注明。"
+    }
+  }
+]

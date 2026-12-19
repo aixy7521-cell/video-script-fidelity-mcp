@@ -1,0 +1,126 @@
+# video-script-fidelity-mcp
+
+用标准 MCP stdio 在本地检查中文拉片稿。工具接收文本和集号清单，返回确定性结果。无需模型服务，不读取视频，不写回草稿。适用于 Python 3.10 及以上版本，使用官方 MCP Python SDK 1.x 的 FastMCP。
+
+## 安装和启动
+
+发布到包索引后，可用 uvx 直接启动，或在虚拟环境中用 pip 安装后启动。
+
+```sh
+uvx video-script-fidelity-mcp
+```
+
+```sh
+python -m pip install video-script-fidelity-mcp
+video-script-fidelity-mcp
+```
+
+发布前，在仓库根目录执行 `python -m pip install .`，再使用已安装命令或 `python -m video_script_fidelity_mcp`。启动后进程等待客户端通过标准输入发送协议消息。诊断日志使用标准错误。
+
+## 客户端配置
+
+### Cursor、Claude Desktop、Windsurf、Cline、Cherry Studio、通用 stdio MCP 客户端
+
+以下六类客户端共用这段 JSON。若已有 `mcpServers`，只合并其中的服务条目。确保客户端能从 PATH 找到命令。
+
+```json
+{
+  "mcpServers": {
+    "video-script-fidelity-mcp": {
+      "command": "uvx",
+      "args": ["video-script-fidelity-mcp"]
+    }
+  }
+}
+```
+
+| 客户端 | 使用位置 |
+| --- | --- |
+| Cursor | 项目 .cursor/mcp.json |
+| Claude Desktop | 开发者设置中编辑 claude_desktop_config.json |
+| Windsurf | MCP 服务器的原始 JSON 配置 |
+| Cline | MCP Servers 的配置文件 |
+| Cherry Studio | MCP 服务器的 JSON 导入，或手动选择 stdio 并填入命令与参数 |
+| 通用 stdio MCP 客户端 | 服务器配置中指定同一命令和参数 |
+
+已用 pip 安装时，将服务条目换成 `{"command":"video-script-fidelity-mcp","args":[]}`。
+
+### Claude Code
+
+```sh
+claude mcp add --transport stdio video-script-fidelity-mcp -- uvx video-script-fidelity-mcp
+```
+
+已安装时可用 `claude mcp add --transport stdio video-script-fidelity-mcp -- video-script-fidelity-mcp`。参见 [Claude Code MCP 文档](https://code.claude.com/docs/en/mcp)。
+
+### Codex CLI
+
+在 `~/.codex/config.toml` 中添加以下条目。参见 [MCP 配置文档](https://developers.openai.com/codex/mcp/)。
+
+```toml
+[mcp_servers.video-script-fidelity-mcp]
+command = "uvx"
+args = ["video-script-fidelity-mcp"]
+```
+
+已安装时用 `command = "video-script-fidelity-mcp"` 和 `args = []`。
+
+## 工具与资源
+
+| 工具 | 参数 | 返回 |
+| --- | --- | --- |
+| get_fidelity_spec | 可选 section，取 all（默认）、fidelity_rules 或 batch_gate_policy | Markdown 原文。all 按保真、门禁顺序用一个换行连接 |
+| check_script_fidelity | script_text 字符串 | passed、summary（total、by_rule）、violations。每项含从 1 开始的 line、rule_id、severity、snippet、message |
+| strip_engineering_artifacts | script_text 字符串 | cleaned_text、removed_items（line、kind、text）、dialogue_line_diff 数值、requires_manual_review 布尔值 |
+| check_batch_gate | episodes 数组、可选 max_batch_size（默认 5）、expected_episodes（整数数组） | status；按状态附带 message、conflicts 或 missing_episodes |
+| check_dialogue_line_diff | before_text、after_text 字符串 | before_count、after_count、removed_lines、added_lines、diff、net_diff、passed |
+
+可直接读取 `spec://fidelity_rules` 和 `spec://batch_gate_policy`。对应 [保真规范](spec/fidelity_rules.md) 与 [门禁规范](spec/batch_gate_policy.md)。
+
+### 从草稿到复核
+
+1. 对[脏草稿](examples/dirty_draft.md)调用 check_script_fidelity，先查看违规行。
+2. 用 strip_engineering_artifacts 获取[纯净副本](examples/cleaned_draft.md)。只移除明确的来源等标签、时间戳、过程备注、独立分割线及报告标题。字卡中的时间原文保留。请对照 removed_items，尤其注意对白中引用的同形标记。
+3. 对最终稿调用 check_dialogue_line_diff。对白行指有非空角色名和台词的单行，如 `店员：请进。`、`店员（VO）：请进。` 或 `店员（OS）：请进。`，计数也兼容半角冒号。排除 △ 动作、【字幕】等字卡、常见场次标题和空行。
+4. 对照忽略明确的工程信息和行首尾空白，按完整行及出现次数匹配，不检查顺序。改写计作一删一增。diff 是删除或改写的原对白行数，net_diff 是后减前。仅新增时 passed 仍为真。清洗返回的 dialogue_line_diff 非零时 requires_manual_review 为真，须人工复核。
+
+### 批次门禁
+
+episodes 每项用整数 episode 表示实际检测集号，可为空或缺省。file_ep 为文件集号，subtitle_ep 为可选字幕或正文集号。可传 continuity_break 布尔值和 file 文件名。缺失的实际集号不由文件名推定。按输入条目数计算批量。见[四组输入输出](examples/batch_gate_examples.json)。
+
+| 优先级 | status | 处理 |
+| --- | --- | --- |
+| 1 | STOP_BATCH_LIMIT_EXCEEDED | 超过上限，拆分重提 |
+| 2 | STOP_FOR_APPROVAL | 两个已知集号不符或明显断档。conflicts 含从 1 开始的 index、file、file_ep、subtitle_ep、continuity_break。暂停等待人工确认 |
+| 3 | PASS_WITH_MISSING_BLANKS | missing_episodes 列出须留空并外置登记的集号 |
+| 4 | PASS | 可继续本批，保存并人工抽检后再推进下一批 |
+
+未给预期清单时仅检查已检测集号最小至最大值之间的空缺。空输入默认 PASS，给定非空预期时全部列缺。每集独立，禁止拆集补缺。
+
+## 规则编号与能力边界
+
+| 编号 | 核验方式 |
+| --- | --- |
+| R1 | 提示常见心理推断，合法 OS 独白豁免。词句仍须结合语境判断 |
+| R2 | 人工对照字幕、对话和片尾，确认身份与称谓 |
+| R3 | 人工逐镜核对位置、道具与身体状态 |
+| R4 | 对照两稿对白，人工回听原声并核对硬字幕 |
+| R5 | 检查方括号内疑似不确定标记，仅允许 [听不清]、[画面遮挡]、[字幕模糊]、[无字幕]、[画外音待核]、[待确认]、[不确定] |
+| R6 | 人工确认每集还原到实际结束画面 |
+| §二 | 声音标记须为角色名（VO）：台词或角色名（OS）：台词。出镜与配音情况需核对原片 |
+| §三 | 检查【字幕：三天后】、【屏幕文字：营业中】、【音效：门铃响】等字卡格式 |
+| §四 | 检测工程信息，支持在内存副本中移除 |
+
+passed 仅表示相应文本检查通过。正则匹配可能漏报或误报，无法证明与原片完全一致。
+
+## 开发
+
+```sh
+python -m pip install -e ".[dev]"
+pytest -v
+python -m build
+```
+
+## English summary
+
+A local Python MCP stdio server for Chinese video transcription review. Five tools expose the original rules, flag text issues, remove production annotations from a copy, compare dialogue lines and gate episode batches. Two Markdown resources ship with the package. Human review of the source footage remains essential. MIT licensed.

@@ -1,0 +1,218 @@
+"""Deterministic text checks. No filesystem access or media inference."""
+
+import re
+from collections import Counter
+
+ARTIFACT = re.compile(
+    r"(?P<separator>^\s*(?:-{3,}|\*{3,})\s*$)"
+    r"|(?P<heading>^\s*#{1,6}\s*(?:核验|报告|校对|处理报告|检查报告|核对报告).*$)"
+    r"|(?P<label>[\[【]\s*(?:(?:来源(?:文件名?)?|模型名?|批次号?|校对状态)\s*[:：=]"
+    r"|batch[_-]?\d+)[^\]】\n]*[\]】])"
+    r"|(?P<note>[（(]\s*(?:注\s*[:：]|ASR\s*转写|已校对|校对说明[:：])[^()（）]*[）)])"
+    r"|(?P<timestamp>[\[(（]\d{1,2}:\d{2}(?::\d{2})?(?:[,.]\d+)?[\])）]"
+    r"|(?<!\d)\d{2}:\d{2}:\d{2}[,.]\d{3}(?!\d))",
+    re.I,
+)
+MIND = re.compile(
+    r"心里暗自|心中|其实[她他]早就知道|眼中闪过(?:一丝)?算计|暗自|心想|内心|心里(?:想|知道|明白)"
+)
+VOICE = re.compile(
+    r"[（(【\[]\s*(?:旁白|画外音|VO|OS)[^）)】\]]*[）)】\]]"
+    r"|^\s*(?:(?:旁白|画外音)(?=\s|[:：]|$)|(?:VO|OS)(?=\s|[:：]|$|[一-龥]))",
+    re.I,
+)
+STANDARD = re.compile(r"^[^△【（(：:\s][^（(：:）)\n]*（(?P<voice>OS|VO)）：\s*\S")
+ALLOWED = {
+    "[听不清]",
+    "[画面遮挡]",
+    "[字幕模糊]",
+    "[无字幕]",
+    "[画外音待核]",
+    "[待确认]",
+    "[不确定]",
+}
+UNCERTAIN = re.compile(
+    r"[?？]|不清|不明|不确定|不详|无法|待核|待确认|待定|待查|未确认|未辨|难辨|听不到|听不懂|看不到|看不见|看不出|听不出|存疑|疑似|模糊|遮挡|无字幕|辨认|未知|缺失|猜测"
+)
+CARD = re.compile(r"^【(?:字幕|屏幕文字|音效)")
+SCENE = re.compile(
+    r"^(?:第[\d一二三四五六七八九十百]+[场集幕]|场次|场景|镜头\s*\d|"
+    r"\d+\s*[-.－]\s*\d+|(?:INT|EXT)\.)",
+    re.I,
+)
+DIALOGUE = re.compile(r"^[^\d\s△【#\[（(:：][^:：\n]*[:：]\s*\S")
+
+
+def _clean_line(line):
+    """Return visible text and original matches, preserving unrelated spaces."""
+    # Preserve literal screen text even if it displays a time or a note.
+    cards = iter(re.finditer(r"【(?:字幕|屏幕文字|音效)：[^】]*】", line))
+    card = next(cards, None)
+    matches = []
+    for match in ARTIFACT.finditer(line):
+        while card and card.end() <= match.start():
+            card = next(cards, None)
+        if card is None or match.end() <= card.start():
+            matches.append(match)
+    if not matches:
+        return line, matches
+    result = ""
+    start = 0
+    for match in matches:
+        result += line[start : match.start()]
+        start = match.end()
+        if not result or result[-1].isspace():
+            while start < len(line) and line[start].isspace():
+                start += 1
+    result += line[start:]
+    return result.strip(), matches
+
+
+def check_script_fidelity(script_text: str) -> dict:
+    """检查文本中的主观推断、声音标记、不确定标记、字卡和工程信息。"""
+    issues = []
+    for number, raw in enumerate(script_text.splitlines(), 1):
+
+        def report(rule, snippet, message):
+            issues.append(
+                dict(
+                    line=number,
+                    rule_id=rule,
+                    severity="error",
+                    snippet=snippet,
+                    message=message,
+                )
+            )
+
+        line, artifacts = _clean_line(raw)
+        for match in artifacts:
+            report("§四", match.group(), "请将工程信息移至外置核验日志。")
+        line = line.strip()
+        standard = STANDARD.match(line)
+        if not standard or standard["voice"] != "OS":
+            for match in MIND.finditer(line):
+                report("R1", match.group(), "请核对可见动作或原声，避免推断心理。")
+        for match in VOICE.finditer(line):
+            if match.group() in ALLOWED:
+                continue
+            if standard and match.start() == standard.start("voice") - 1:
+                continue
+            report(
+                "§二", match.group(), "请使用角色名（VO）：台词或角色名（OS）：台词。"
+            )
+        for match in re.finditer(r"\[[^\[\]]*\]", line):
+            if match.group() not in ALLOWED and UNCERTAIN.search(match.group()):
+                report("R5", match.group(), "请按原片情况选择白名单标记。")
+        if CARD.match(line) and not re.fullmatch(
+            r"【(?:字幕|屏幕文字|音效)：\s*\S.*】", line
+        ):
+            report("§三", line, "请使用【类别：原文】。")
+    return dict(
+        passed=not issues,
+        summary=dict(
+            total=len(issues), by_rule=dict(Counter(i["rule_id"] for i in issues))
+        ),
+        violations=issues,
+    )
+
+
+def _dialogue(text):
+    for raw in text.splitlines():
+        line = _clean_line(raw)[0].strip()
+        if DIALOGUE.match(line) and not SCENE.match(line):
+            yield line
+
+
+def _unmatched(lines, other):
+    remaining = Counter(other)
+    result = []
+    for line in lines:
+        if remaining[line]:
+            remaining[line] -= 1
+        else:
+            result.append(line)
+    return result
+
+
+def compute_dialogue_line_diff(before_text: str, after_text: str) -> dict:
+    """对白行指角色名：台词（含 VO/OS、半角冒号），排除 △ 动作、字卡、场次标题和空行。
+    忽略明确的工程信息与首尾空白，按重复次数匹配，改写计为删除和新增各一行。
+    """
+    before, after = list(_dialogue(before_text)), list(_dialogue(after_text))
+    removed = _unmatched(before, after)
+    return dict(
+        before_count=len(before),
+        after_count=len(after),
+        removed_lines=removed,
+        added_lines=_unmatched(after, before),
+        diff=len(removed),
+        net_diff=len(after) - len(before),
+        passed=not removed,
+    )
+
+
+def strip_engineering_artifacts(script_text: str) -> dict:
+    """仅从内存副本剥离明确的工程信息，并核验对白。"""
+    output, removed = [], []
+    for number, raw in enumerate(script_text.splitlines(keepends=True), 1):
+        body = raw.rstrip("\r\n")
+        line, matches = _clean_line(body)
+        removed.extend(
+            dict(line=number, kind=m.lastgroup, text=m.group()) for m in matches
+        )
+        if line or not matches:
+            output.append(line + raw[len(body) :])
+    cleaned = "".join(output)
+    diff = compute_dialogue_line_diff(script_text, cleaned)["diff"]
+    return dict(
+        cleaned_text=cleaned,
+        removed_items=removed,
+        dialogue_line_diff=diff,
+        requires_manual_review=diff != 0,
+    )
+
+
+def check_batch_gate(
+    episodes: list[dict],
+    max_batch_size: int = 5,
+    expected_episodes: list[int] | None = None,
+) -> dict:
+    """依次检查批量上限、集号冲突或断档、缺集。仅以 episode 作为实际检测集号。"""
+    if len(episodes) > max_batch_size:
+        return dict(
+            status="STOP_BATCH_LIMIT_EXCEEDED", message="请拆分批次后重新提交。"
+        )
+    conflicts = []
+    detected = set()
+    for index, item in enumerate(episodes, 1):
+        file_ep, subtitle_ep = item.get("file_ep"), item.get("subtitle_ep")
+        gap = bool(item.get("continuity_break"))
+        if gap or (None not in (file_ep, subtitle_ep) and file_ep != subtitle_ep):
+            conflicts.append(
+                dict(
+                    index=index,
+                    file=item.get("file"),
+                    file_ep=file_ep,
+                    subtitle_ep=subtitle_ep,
+                    continuity_break=gap,
+                )
+            )
+        if item.get("episode") is not None:
+            detected.add(item["episode"])
+    if conflicts:
+        return dict(
+            status="STOP_FOR_APPROVAL",
+            conflicts=conflicts,
+            message="暂停并等待人工确认后再决定继续、重跑或跳过。",
+        )
+    expected = expected_episodes
+    if expected is None:
+        expected = range(min(detected), max(detected) + 1) if detected else ()
+    missing = sorted(set(expected) - detected)
+    if missing:
+        return dict(
+            status="PASS_WITH_MISSING_BLANKS",
+            missing_episodes=missing,
+            message="缺集须留空并在外置清单中注明。",
+        )
+    return dict(status="PASS")

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "video-script-fidelity-mcp"
+version = "0.1.0"
+description = "Deterministic script fidelity checks and batch gates over MCP stdio"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["mcp>=1.2.0,<2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "build>=1"]
+
+[project.scripts]
+video-script-fidelity-mcp = "video_script_fidelity_mcp.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/video_script_fidelity_mcp"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"spec" = "video_script_fidelity_mcp/spec"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "spec/*.md", "examples", "tests", "README.md", "LICENSE", "pyproject.toml"]

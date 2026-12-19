@@ -1,0 +1,28 @@
+name: Python checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -v
+      - run: python -m build
+      - name: Verify bundled specifications
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile(next(Path("dist").glob("*.whl"))) as archive:
+              for name in ("fidelity_rules.md", "batch_gate_policy.md"):
+                  original = (Path("spec") / name).read_bytes()
+                  assert archive.read("video_script_fidelity_mcp/spec/" + name) == original
+          PY
