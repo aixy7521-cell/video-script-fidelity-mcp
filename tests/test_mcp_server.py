@@ -6,6 +6,8 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from video_script_fidelity_mcp import __version__
+
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = {p.stem: p.read_bytes().decode() for p in sorted((ROOT / "spec").glob("*.md"))}
 
@@ -24,6 +26,7 @@ async def smoke():
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         info = await session.initialize()
         print("initialize", info.serverInfo)
+        assert info.serverInfo.version == __version__
         names = {t.name for t in (await session.list_tools()).tools}
         print("list_tools", sorted(names))
         assert names == set(calls)

@@ -28,6 +28,12 @@ def assert_rule(line, rule):
         "心里暗自发誓",
         "心中不安",
         "其实她早就知道",
+        "她其实早就知道真相",
+        "他其实早就知道",
+        "其实他早就知道",
+        "其实 她 早就知道",
+        "他 其实 早就知道",
+        "其实早就知道",
         "眼中闪过一丝算计",
         "暗自",
         "心想",
@@ -258,3 +264,47 @@ def test_literal_screen_text():
     text = "【屏幕文字：[00:12]（注：提前到场）】"
     assert check_script_fidelity(text)["passed"]
     assert strip_engineering_artifacts("[01:00] " + text)["cleaned_text"] == text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "店员：其实我早就想走了",
+        "△ 她其实早就站在门口",
+        "店员：他早就知道了",
+        "店员：其实他早就知道了",
+        "店员：她其实早就知道真相",
+    ],
+)
+def test_r1_observable_action_and_dialogue(line):
+    assert check_script_fidelity(line)["passed"]
+
+
+def test_duplicate_priority():
+    items = [{"episode": n} for n in [3, 1, 3, 1, 3]]
+    assert check_batch_gate(items, 4)["status"] == "STOP_BATCH_LIMIT_EXCEEDED"
+    items[0].update(file_ep=1, subtitle_ep=2)
+    items[1]["continuity_break"] = True
+    result = check_batch_gate(items)
+    assert result["status"] == "STOP_FOR_APPROVAL"
+    assert result["duplicate_episodes"] == [1, 3]
+    assert "重复" in result["message"]
+    assert [c["index"] for c in result["conflicts"]] == [1, 2]
+    assert "missing_episodes" not in result
+
+
+def test_only_actual_episode_counts():
+    items = [dict(episode=None, subtitle_ep=None, file_ep=1), dict(file_ep=1)]
+    assert check_batch_gate(items) == {"status": "PASS"}
+
+
+def test_antigravity_configuration():
+    readme = (EXAMPLES.parent / "README.md").read_text(encoding="utf8")
+    assert "| Antigravity（反重力） |" in readme
+
+
+def test_duplicate_episodes():
+    result = check_batch_gate([{"episode": n} for n in [1, 1, 2]])
+    assert result["status"] == "STOP_FOR_APPROVAL"
+    assert result["duplicate_episodes"] == [1]
+    assert "重复" in result["message"]

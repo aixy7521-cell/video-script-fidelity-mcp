@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from typing import Any
 
 ARTIFACT = re.compile(
     r"(?P<separator>^\s*(?:-{3,}|\*{3,})\s*$)"
@@ -15,7 +16,8 @@ ARTIFACT = re.compile(
     re.I,
 )
 MIND = re.compile(
-    r"心里暗自|心中|其实[她他]早就知道|眼中闪过(?:一丝)?算计|暗自|心想|内心|心里(?:想|知道|明白)"
+    r"心里暗自|心中|(?P<knew>(?:[她他]\s*其实|其实(?:\s*[她他])?)\s*早就知道)"
+    r"|眼中闪过(?:一丝)?算计|暗自|心想|内心|心里(?:想|知道|明白)"
 )
 VOICE = re.compile(
     r"[（(【\[]\s*(?:旁白|画外音|VO|OS)[^）)】\]]*[）)】\]]"
@@ -92,6 +94,8 @@ def check_script_fidelity(script_text: str) -> dict:
         standard = STANDARD.match(line)
         if not standard or standard["voice"] != "OS":
             for match in MIND.finditer(line):
+                if match.lastgroup == "knew" and _is_dialogue(line):
+                    continue
                 report("R1", match.group(), "请核对可见动作或原声，避免推断心理。")
         for match in VOICE.finditer(line):
             if match.group() in ALLOWED:
@@ -190,21 +194,59 @@ def strip_engineering_artifacts(script_text: str) -> dict:
     )
 
 
+def _batch_errors(episodes, max_batch_size, expected_episodes):
+    errors = []
+
+    def reject(field, value, message, index=None):
+        errors.append(
+            dict(index=index, field=field, value_type=type(value).__name__, message=message)
+        )
+
+    if not isinstance(episodes, list):
+        reject("episodes", episodes, "必须是列表。")
+    else:
+        for index, item in enumerate(episodes, 1):
+            if not isinstance(item, dict):
+                reject("episodes", item, "每项必须是对象。", index)
+                continue
+            for field in ("episode", "file_ep", "subtitle_ep"):
+                value = item.get(field)
+                if value is not None and type(value) is not int:
+                    reject(field, value, "必须是整数或空值。", index)
+            if "continuity_break" in item and type(item["continuity_break"]) is not bool:
+                reject("continuity_break", item["continuity_break"], "必须是布尔值。", index)
+
+    if type(max_batch_size) is not int or max_batch_size <= 0:
+        reject("max_batch_size", max_batch_size, "必须是正整数。")
+    if expected_episodes is not None:
+        if not isinstance(expected_episodes, list):
+            reject("expected_episodes", expected_episodes, "必须是整数列表。")
+        else:
+            for index, value in enumerate(expected_episodes, 1):
+                if type(value) is not int:
+                    reject("expected_episodes", value, "每项必须是整数。", index)
+    return errors
+
+
 def check_batch_gate(
-    episodes: list[dict],
-    max_batch_size: int = 5,
-    expected_episodes: list[int] | None = None,
+    episodes: Any,
+    max_batch_size: Any = 5,
+    expected_episodes: Any = None,
 ) -> dict:
-    """依次检查批量上限、集号冲突或断档、缺集。仅以 episode 作为实际检测集号。"""
+    """校验 episodes 对象列表、正整数上限和可选预期集号列表，再检查超限、冲突、重复和缺集。"""
+    errors = _batch_errors(episodes, max_batch_size, expected_episodes)
+    if errors:
+        return dict(status="INVALID_INPUT", errors=errors)
     if len(episodes) > max_batch_size:
         return dict(
             status="STOP_BATCH_LIMIT_EXCEEDED", message="请拆分批次后重新提交。"
         )
     conflicts = []
     detected = set()
+    duplicates = set()
     for index, item in enumerate(episodes, 1):
         file_ep, subtitle_ep = item.get("file_ep"), item.get("subtitle_ep")
-        gap = bool(item.get("continuity_break"))
+        gap = item.get("continuity_break", False)
         if gap or (None not in (file_ep, subtitle_ep) and file_ep != subtitle_ep):
             conflicts.append(
                 dict(
@@ -215,14 +257,19 @@ def check_batch_gate(
                     continuity_break=gap,
                 )
             )
-        if item.get("episode") is not None:
-            detected.add(item["episode"])
-    if conflicts:
-        return dict(
-            status="STOP_FOR_APPROVAL",
-            conflicts=conflicts,
-            message="暂停并等待人工确认后再决定继续、重跑或跳过。",
-        )
+        episode = item.get("episode")
+        if episode is not None:
+            if episode in detected:
+                duplicates.add(episode)
+            detected.add(episode)
+    if conflicts or duplicates:
+        result = dict(status="STOP_FOR_APPROVAL", conflicts=conflicts)
+        message = "暂停并等待人工确认后再决定继续、重跑或跳过。"
+        if duplicates:
+            result["duplicate_episodes"] = sorted(duplicates)
+            message = "实际检测集号重复。" + message
+        result["message"] = message
+        return result
     expected = expected_episodes
     if expected is None:
         expected = range(min(detected), max(detected) + 1) if detected else ()

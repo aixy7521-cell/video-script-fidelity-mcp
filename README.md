@@ -19,9 +19,9 @@ video-script-fidelity-mcp
 
 ## 客户端配置
 
-### Cursor、Claude Desktop、Windsurf、Cline、Cherry Studio、通用 stdio MCP 客户端
+### Cursor、Claude Desktop、Windsurf、Cline、Cherry Studio、Antigravity（反重力）、通用 stdio MCP 客户端
 
-以下六类客户端共用这段 JSON。若已有 `mcpServers`，只合并其中的服务条目。确保客户端能从 PATH 找到命令。
+以下七类客户端共用这段 JSON。若已有 `mcpServers`，只合并其中的服务条目。确保客户端能从 PATH 找到命令。
 
 ```json
 {
@@ -41,6 +41,7 @@ video-script-fidelity-mcp
 | Windsurf | MCP 服务器的原始 JSON 配置 |
 | Cline | MCP Servers 的配置文件 |
 | Cherry Studio | MCP 服务器的 JSON 导入，或手动选择 stdio 并填入命令与参数 |
+| Antigravity（反重力） | 在客户端的 MCP 服务器管理界面打开 JSON 配置，合并上面的服务条目 |
 | 通用 stdio MCP 客户端 | 服务器配置中指定同一命令和参数 |
 
 已用 pip 安装时，将服务条目换成 `{"command":"video-script-fidelity-mcp","args":[]}`。
@@ -72,7 +73,7 @@ args = ["video-script-fidelity-mcp"]
 | get_fidelity_spec | 可选 section，取 all（默认）、fidelity_rules 或 batch_gate_policy | Markdown 原文。all 按保真、门禁顺序用一个换行连接 |
 | check_script_fidelity | script_text 字符串 | passed、summary（total、by_rule）、violations。每项含从 1 开始的 line、rule_id、severity、snippet、message |
 | strip_engineering_artifacts | script_text 字符串 | cleaned_text、removed_items（line、kind、text）、dialogue_line_diff 数值、requires_manual_review 布尔值 |
-| check_batch_gate | episodes 数组、可选 max_batch_size（默认 5）、expected_episodes（整数数组） | status；按状态附带 message、conflicts 或 missing_episodes |
+| check_batch_gate | episodes 数组、可选 max_batch_size（默认 5）、expected_episodes（整数数组） | status；按状态附带 message、errors、conflicts、duplicate_episodes 或 missing_episodes |
 | check_dialogue_line_diff | before_text、after_text 字符串 | before_count、after_count、removed_lines、added_lines、diff、net_diff、passed |
 
 可直接读取 `spec://fidelity_rules` 和 `spec://batch_gate_policy`。对应 [保真规范](spec/fidelity_rules.md) 与 [门禁规范](spec/batch_gate_policy.md)。
@@ -89,12 +90,14 @@ args = ["video-script-fidelity-mcp"]
 
 ### 批次门禁
 
-episodes 每项用整数 episode 表示实际检测集号，可为空或缺省。file_ep 为文件集号，subtitle_ep 为可选字幕或正文集号。可传 continuity_break 布尔值和 file 文件名。缺失的实际集号不由文件名推定。按输入条目数计算批量。见[四组输入输出](examples/batch_gate_examples.json)。
+`episodes` 必须是对象数组。每项的实际检测集号 `episode`、文件集号 `file_ep`、字幕或正文集号 `subtitle_ep` 可省略、为 null 或为整数。工具不会从文件名 `file` 推定实际集号。可用布尔值 `continuity_break` 标记断档。批量按条目数计算，`max_batch_size` 必须是正整数，`expected_episodes` 可省略、为 null 或为整数数组。见[五组输入输出](examples/batch_gate_examples.json)。
+
+工具先校验类型。布尔值和数字字符串均不能充当整数，字符串 `"false"` 也不能充当布尔值。非法输入返回 `INVALID_INPUT`，`errors` 逐项列出字段名、实际类型、说明和从 1 开始的数组索引（顶层错误为 null）。合法输入按下表处理。
 
 | 优先级 | status | 处理 |
 | --- | --- | --- |
 | 1 | STOP_BATCH_LIMIT_EXCEEDED | 超过上限，拆分重提 |
-| 2 | STOP_FOR_APPROVAL | 两个已知集号不符或明显断档。conflicts 含从 1 开始的 index、file、file_ep、subtitle_ep、continuity_break。暂停等待人工确认 |
+| 2 | STOP_FOR_APPROVAL | 文件与字幕集号不符、明显断档或实际检测集号重复时暂停，等待人工确认。conflicts 列出错集和断档条目（index 从 1 开始）。如有重复，duplicate_episodes 按升序列出每个重复集号一次，例如 [1, 1, 2] 返回 [1] |
 | 3 | PASS_WITH_MISSING_BLANKS | missing_episodes 列出须留空并外置登记的集号 |
 | 4 | PASS | 可继续本批，保存并人工抽检后再推进下一批 |
 

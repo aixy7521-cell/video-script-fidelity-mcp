@@ -117,5 +117,28 @@
       ],
       "message": "缺集须留空并在外置清单中注明。"
     }
+  },
+  {
+    "input": {
+      "episodes": [
+        {
+          "episode": 1
+        },
+        {
+          "episode": 1
+        },
+        {
+          "episode": 2
+        }
+      ]
+    },
+    "output": {
+      "status": "STOP_FOR_APPROVAL",
+      "conflicts": [],
+      "duplicate_episodes": [
+        1
+      ],
+      "message": "实际检测集号重复。暂停并等待人工确认后再决定继续、重跑或跳过。"
+    }
   }
 ]
